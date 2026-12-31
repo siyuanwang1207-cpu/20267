@@ -169,7 +169,7 @@ const sfx=(()=>{
      if(!ac){
        ac=new Audio({latencyHint:'interactive'});
        output=ac.createGain();output.gain.value=.65;output.connect(ac.destination);
-       noise=ac.createBuffer(1,Math.ceil(ac.sampleRate*.8),ac.sampleRate);
+       noise=ac.createBuffer(1,Math.ceil(ac.sampleRate*1.5),ac.sampleRate);
        const data=noise.getChannelData(0);
        for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
      }
@@ -201,11 +201,16 @@ const sfx=(()=>{
    pitch.setValueAtTime(from,t);pitch.exponentialRampToValueAtTime(to,end);
    gain.gain.setValueAtTime(0,t);
    gain.gain.linearRampToValueAtTime(level,t+attack);
+   if(type==='noise' && duration>.7){
+     gain.gain.exponentialRampToValueAtTime(level*.20,t+duration*.43);
+   }
    gain.gain.exponentialRampToValueAtTime(.0001,end);
    gain.connect(output);
    const voice={src,gain};voices.add(voice);
    src.onended=()=>{voices.delete(voice);src.disconnect();gain.disconnect()};
-   src.start(t);src.stop(end+.005);
+   if(type==='noise')src.start(t,Math.random()*(noise.duration-duration));
+   else src.start(t);
+   src.stop(end+.005);
  }
  function hit(side,step,valid){
    unlock();
@@ -225,18 +230,19 @@ const sfx=(()=>{
  function fire(radius,volume=1){
    if(!enabled||!output||document.hidden||ac.currentTime-lastBurst<.09)return;
    lastBurst=ac.currentTime;
-   const f=285-radius*320;
-   play('sine',f*1.52,f*.35,.37,.28*volume);
-   play('noise',2100,190,.47,.34*volume);
-   for(let j=0;j<7;j++){
-     const dt=.056+j*.056+Math.random()*.05;
-     play('noise',1600+Math.random()*3000,850,.046,.13*volume,.01+dt);
+   const f=258-radius*320;
+   // Sharp report, rolling mid-bass tail, then a scattered shower of sparks.
+   play('noise',3500,420,.24,.65*volume);
+   play('sine',f*.84,f*.46,.42,.105*volume,.006);
+   play('noise',435,105,.94+radius,.97*volume,.01,.019);
+   play('noise',510,135,.98,.43*volume,.15+Math.random()*.09,.045);
+   for(let j=0;j<Math.round(6+radius*17);j++){
+     const dt=.075+Math.random()*(.4+radius*1.55);
+     play('noise',1800+Math.random()*3500,740,.046+Math.random()*.078,(.17+Math.random()*.24)*volume,dt);
    }
  }
  function reveal(){
    lastBurst=-1;fire(.39);
-   play('sine',1040,1040,.6,.115,.04);
-   play('triangle',1560,1560,.54,.072,.11);
  }
  function replay(){
    stop();unlock();play('triangle',900,390,.21,.16);
@@ -324,7 +330,11 @@ function paint(dt){
  for(const b of bursts){
    const rising=b.t<0;
    b.t+=dt;
-   if(rising&&b.t>=0&&clock<5)sfx.fire(b.r,.5*(1-clock/5));
+   if(rising&&b.t>=0){
+     // Let the first volley settle, then keep bigger blooms audible.
+     const level=.31+.61*Math.max(0,1-clock/6);
+     if(clock<6||b.r>=.29)sfx.fire(b.r,level*(.44+1.4*b.r));
+   }
    const x=W*b.x,y=H*b.y,R=unit*b.r;
    if(b.t<0){
      for(let i=0;i<13;i++){
